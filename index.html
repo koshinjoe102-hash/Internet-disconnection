@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta name="viewport" content="width=device-width, minimum-scale=1.0">
+<meta name="authoring-tool" content="Adobe_Animate_CC">
+<link rel="shortcut icon" href="res/eduweb.ico" type="image/x-icon">
+<title>遊戲</title>
+<!-- 遊戲設定 -->
+<script src="libs/questions.min.js"></script>
+<!-- createjs -->
+<!-- <script src="libs/createjs-2015.11.26.min.js"></script> -->
+<script src="libs/createjs-2015.11.26.min_edit.js"></script>
+<!-- 其他 js -->
+<script src="libs/sweetalert2.all.min.js"></script>
+<!-- 自訂的 css -->
+<link rel="stylesheet" href="css/style.min.css">
+<!-- write your code here -->
+<style>
+  #animation_container {
+	position:absolute;
+	margin:auto;
+	left:0;right:0;
+	top:0;bottom:0;
+  }
+</style>
+<script src="libs/game.js"></script>
+<script>
+var canvas, stage, exportRoot, anim_container, dom_overlay_container, fnStartAnimation;
+//自訂
+var bar, stage_loader;
+var bg, topic;
+var mp3Ary = [];
+var logSet = 'background: #000; color: #A5CDF5';
+console.log('%c 校園文化開發 https://www.eduweb.com.tw ', logSet);
+//自訂結束
+function init() {
+	topic = document.getElementById("topic");
+	canvas = document.getElementById("canvas");
+	canvas.getContext('2d', {alpha: false, willReadFrequently: true });
+	//載入中 進度條
+	resize_canvas_2(); //隨視窗縮放一次
+	stage_loader = new createjs.Stage(canvas);
+	var container_loader = new createjs.Container();
+	stage_loader.addChild(container_loader);
+	var bc_w = 400;
+	var bc_h = 45;
+	var bar_container = new createjs.Shape();
+	bar_container.graphics.beginFill("#fff").drawRect(0, 0, bc_w, bc_h); //進度條底
+	bar_container.x = canvas.width/2 - bc_w/2;
+	bar_container.y = canvas.height/2 + 10;
+	container_loader.addChild(bar_container);
+	bar = new createjs.Shape();
+	bar.graphics.beginFill("#ff0000").drawRect(0, 0, bc_w, bc_h); //進度條
+	bar.x = bar_container.x;
+	bar.y = bar_container.y;
+	container_loader.addChild(bar);
+	var loader_text = new createjs.Text("遊戲努力載入中...","2.5em 微軟正黑體","#fff");
+	loader_text.x = bar_container.x + 40;
+	loader_text.y = bar_container.y - 80;
+	container_loader.addChild(loader_text);
+	stage_loader.update();
+	//進度條 結束
+	anim_container = document.getElementById("animation_container");
+	dom_overlay_container = document.getElementById("dom_overlay_container");
+	createjs.Sound.registerPlugins([createjs.WebAudioPlugin, createjs.HTMLAudioPlugin]);
+	/*CREATE_LOADER start*/
+	var comp=AdobeAn.getComposition("1C1A683B23BDF94D95C308E433600335");
+	var lib=comp.getLibrary();
+	var loader = new createjs.LoadQueue(false);
+	loader.installPlugin(createjs.Sound);
+	loader.addEventListener("fileload", function(evt){handleFileLoad(evt,comp)});
+	loader.addEventListener("complete", function(evt){handleComplete(evt,comp)});
+	loader.addEventListener("progress", function(evt){handleFileProgress(evt)}); //載入進度
+	/*CREATE_LOADER end*/
+	var lib=comp.getLibrary();
+	loader.loadManifest(lib.properties.manifest);
+}
+function handleFileLoad(evt, comp) {
+	var images=comp.getImages();	
+	if (evt && (evt.item.type == "image")) { images[evt.item.id] = evt.result; }	
+}
+function handleFileProgress(evt){
+	bar.scaleX = evt.target.progress; //進度條尺寸
+	stage_loader.update();
+}
+function handleComplete(evt,comp) {
+	//檔案載入完畢，清除進度條
+	stage_loader = null;
+	//清除進度條 結束
+	topic.style.display="block";
+	topic.addEventListener("click",initTopic);
+	//This function is always called, irrespective of the content. You can use the variable "stage" after it is created in token create_stage.
+	var lib=comp.getLibrary();
+	var ss=comp.getSpriteSheet();
+	var queue = evt.target;
+	var ssMetadata = lib.ssMetadata;
+	for(i=0; i<ssMetadata.length; i++) {
+		ss[ssMetadata[i].name] = new createjs.SpriteSheet( {"images": [queue.getResult(ssMetadata[i].name)], "frames": ssMetadata[i].frames} )
+	}
+	exportRoot = new lib.game();
+	stage = new lib.Stage(canvas);
+	stage.enableMouseOver();	
+	//Registers the "tick" event listener.
+	fnStartAnimation = function() {
+		createjs.Ticker.setFPS(lib.properties.fps);
+		createjs.Ticker.addEventListener("tick", stage);
+	}	    
+	//Code to support hidpi screens and responsive scaling.
+	AdobeAn.makeResponsive(true,'both',true,1,[canvas,anim_container,dom_overlay_container]);	
+	AdobeAn.compositionLoaded(lib.properties.id);
+
+	//引入場景
+	stage.addChild(exportRoot);
+	stage.update();
+
+	function initTopic(e){
+		topic.style.display = "none";
+		topic.removeEventListener("click",initTopic);
+		fnStartAnimation(); //進入第一格
+		first_frame(); //自訂函式 檢查題庫、初始按鈕等
+	}
+}
+/**
+ * @param id : 聲音檔 id 或 "stop" 停止播放
+ * @param bool: true 為清空其他聲音
+ * @param loop: 0 不循環， -1 為無限循環， n 為 循環幾次
+ */
+function playSound( id, bool, loop ) {
+	if(bool){
+		for(i = 0; i < mp3Ary.length ; i++ ){
+			if(!mp3Ary[i]) continue;
+			try{
+				mp3Ary[i].stop();
+			}catch(e){
+				console.log(e);
+			}
+		}
+		mp3Ary.length = 0;
+		mp3Ary = [];
+	}
+	if(id == "stop") return;	
+	//createjs.Sound.stop(); //需先停止才有聲音
+	var mp3 = createjs.Sound.play(id, {interrupt:createjs.Sound.INTERRUPT_EARLY , loop:loop});
+	mp3Ary.push(mp3);
+}
+//播放單次音效
+function sound_Channel( id ){
+	if(createjs.Sound.muted) return;
+	playSound( id, false, 0 );
+}
+function resize_canvas_2(){
+	canvasW = 1280;
+	canvasH = 720;
+	function getW(){
+		return Math.min(
+			document.documentElement["clientWidth"],
+			document.documentElement["scrollWidth"],
+		);
+	}
+	function getH(){
+		return Math.min(
+			document.documentElement["clientHeight"],
+			document.documentElement["scrollHeight"],
+		);
+	}
+	now_sc = getW() / getH() ;	
+	set_sc = 16 / 9;
+	if(now_sc <= set_sc){
+		scale=(getW() /canvasW);
+	}else{
+		scale=(getH() /canvasH);
+	}
+	document.getElementById("animation_container").style.width = canvasW*scale + "px";
+	document.getElementById("animation_container").style.height = canvasH*scale + "px";
+	document.getElementById("canvas").style.width = canvasW*scale + "px";
+	document.getElementById("canvas").style.height = canvasH*scale + "px";
+}
+</script>
+<!-- write your code here -->
+</head>
+<body onload="init();" style="margin:0px; overflow: hidden;">
+	<div id="animation_container" style="background-color:rgba(255, 255, 255, 1.00); width:1920px; height:1080px">
+		<canvas id="canvas" width="1920" height="1080" style="position: absolute; display: block; background-color:rgba(255, 255, 255, 1.00); cursor: default;">
+			<p>您的瀏覽器可能不支援</p>
+			<p>請使用以下瀏覽器與版本</p>
+			<p><img src="res/demand.jpg" width="884" height="84" alt="畫布需求"></p>
+		</canvas>
+		<div id="dom_overlay_container" style="pointer-events:none; overflow:hidden; width:1920px; height:1080px; position: absolute; left: 0px; top: 0px; display: block;">
+		</div>
+	</div>
+	<div class="topic" id="topic">
+		<div class="robot" id="robot"></div>
+		<div class="black"></div>
+	</div>
+	<script src="libs/gamemain.min.js"></script> <!--遊戲機制-->
+</body>
+</html>
